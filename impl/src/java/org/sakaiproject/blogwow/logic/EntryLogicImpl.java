@@ -17,18 +17,12 @@ package org.sakaiproject.blogwow.logic;
 
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import org.sakaiproject.blogwow.constants.BlogConstants;
 import org.sakaiproject.blogwow.dao.BlogWowDao;
 import org.sakaiproject.blogwow.model.BlogWowBlog;
-import org.sakaiproject.blogwow.model.BlogWowComment;
 import org.sakaiproject.blogwow.model.BlogWowEntry;
-import org.sakaiproject.genericdao.api.search.Order;
-import org.sakaiproject.genericdao.api.search.Restriction;
-import org.sakaiproject.genericdao.api.search.Search;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -59,8 +53,7 @@ public class EntryLogicImpl implements EntryLogic {
    public Integer getVisibleEntryCount(String blogId, String userId){
       Integer count = Integer.valueOf(0);
       if (externalLogic.isUserAdmin(userId)) {
-         count = (int) dao.countBySearch(BlogWowEntry.class, new Search("blog.id",blogId));
-             //dao.countByProperties(BlogWowEntry.class, new String[] { "blog.id" }, new Object[] { blogId });
+         count = dao.countEntries(blogId);
       } else {
          List<String> locations = dao.getLocationsForBlogsIds(new String[] { blogId });
          // check current user perms on these locations to form lists of locations related to this users access
@@ -83,26 +76,16 @@ public class EntryLogicImpl implements EntryLogic {
       return count;
    }
 
-   @SuppressWarnings("unchecked")
    public List<BlogWowEntry> getAllVisibleEntries(String[] blogIds, String userId, String sortProperty, boolean ascending, int start,
          int limit) {
-      Order order = new Order(sortProperty, ascending);
       if (sortProperty == null) {
-         order = new Order("dateCreated", false);
+         sortProperty = "dateCreated";
+         ascending = false;
       }
 
-      Search search = new Search();
-      search.addOrder(order);
-      search.setStart(start);
-      search.setLimit(limit);
-      if (blogIds != null && blogIds.length > 0) {
-         search.addRestriction( new Restriction("blog.id", blogIds) );
-      }
-
-      List l = new ArrayList();
+      List<BlogWowEntry> l;
       if (externalLogic.isUserAdmin(userId)) {
-         // get all entries for a set of blogs
-         l = dao.findBySearch(BlogWowEntry.class, search);
+         l = dao.findEntries(blogIds, sortProperty, ascending, null, start, limit);
       } else {
          List<String> locations = dao.getLocationsForBlogsIds(blogIds);
          // check current user perms on these locations to form lists of locations related to this users access
@@ -119,7 +102,7 @@ public class EntryLogicImpl implements EntryLogic {
          String[] readLocsArray = readLocations.toArray(new String[] {});
          String[] readAnyLocsArray = readAnyLocations.toArray(new String[] {});
 
-         l = dao.getBlogPermEntries(blogIds, userId, readLocsArray, readAnyLocsArray, order.property, order.ascending, start, limit);
+         l = dao.getBlogPermEntries(blogIds, userId, readLocsArray, readAnyLocsArray, sortProperty, ascending, start, limit);
       }
 
       return l;
@@ -137,7 +120,7 @@ public class EntryLogicImpl implements EntryLogic {
             locationId = ExternalLogic.NO_LOCATION;
          }
       }
-      BlogWowEntry entry = (BlogWowEntry) dao.findById(BlogWowEntry.class, entryId);
+      BlogWowEntry entry = dao.findById(BlogWowEntry.class, entryId);
       if (entry == null) {
          // entry not found
          return null;
@@ -174,18 +157,8 @@ public class EntryLogicImpl implements EntryLogic {
       String currentUserId = externalLogic.getCurrentUserId();
       BlogWowEntry entry = getEntryById(entryId, locationId);
       if (canWriteEntry(entryId, currentUserId)) {
-         List<BlogWowComment> l = dao.findBySearch(BlogWowComment.class, new Search("entry.id",entryId));
-             //dao.findByProperties(BlogWowComment.class, new String[] { "entry.id" }, new Object[] { entryId });
-         if (l.size() == 0) {
-            dao.delete(entry);
-         } else {
-            Set<BlogWowComment> comset = new HashSet<BlogWowComment>();
-            for (BlogWowComment comment : l) {
-               comset.add(comment);
-            }
-            dao.deleteSet(comset); // remove all comments first
-            dao.delete(entry);
-         }
+         dao.findComments(entryId, null, false, 0, 0).forEach(dao::delete);
+         dao.delete(entry);
       } else {
          throw new SecurityException(currentUserId + " cannot remove this entry (" + entryId + ") in location: " + locationId);
       }
@@ -224,7 +197,7 @@ public class EntryLogicImpl implements EntryLogic {
     * @see org.sakaiproject.blogwow.logic.EntryLogic#canWriteEntry(java.lang.Long, java.lang.String)
     */
    public boolean canWriteEntry(String entryId, String userId) {
-      BlogWowEntry entry = (BlogWowEntry) dao.findById(BlogWowEntry.class, entryId);
+      BlogWowEntry entry = dao.findById(BlogWowEntry.class, entryId);
       if (entry == null) {
          throw new IllegalArgumentException("blog entry id is invalid: " + entryId);
       }
@@ -239,7 +212,7 @@ public class EntryLogicImpl implements EntryLogic {
     * @see org.sakaiproject.blogwow.logic.EntryLogic#entryExists(java.lang.String)
     */
    public boolean entryExists(String entryId) {
-      BlogWowEntry entry = (BlogWowEntry) dao.findById(BlogWowEntry.class, entryId);
+      BlogWowEntry entry = dao.findById(BlogWowEntry.class, entryId);
       if (entry != null) {
          return true;
       }
@@ -258,7 +231,7 @@ public class EntryLogicImpl implements EntryLogic {
          return true;
       }
 
-      BlogWowBlog blog = (BlogWowBlog) dao.findById(BlogWowBlog.class, entry.getBlog().getId() );
+      BlogWowBlog blog = dao.findById(BlogWowBlog.class, entry.getBlog().getId() );
       if (blog.getOwnerId().equals(userId)
             && externalLogic.isUserAllowedInLocation(userId, ExternalLogic.BLOG_ENTRY_WRITE, blog.getLocation())) {
          // blog owner can write
@@ -278,28 +251,14 @@ public class EntryLogicImpl implements EntryLogic {
 public List<BlogWowEntry> getVisibleEntriesCreatedSince(String[] blogIds, String userId,
 		String sortProperty, boolean ascending, Date startDate, int limit)
 {
-    Order order = new Order(sortProperty, ascending);
     if (sortProperty == null) {
-       order = new Order("dateCreated", false);
+       sortProperty = "dateCreated";
+       ascending = false;
     }
 
-    Search search = new Search();
-    search.addOrder(order);
-    search.setLimit(limit);
-    search.setConjunction(true);
-    if (blogIds != null && blogIds.length > 0) {
-       search.addRestriction( new Restriction("blog.id", blogIds) );
-    }
-
-    if (startDate != null) {
-        //Restriction doesn't do '>=' so we'll subtract a millisecond
-        search.addRestriction(new Restriction("dateCreated", new Date(startDate.getTime()-1), Restriction.GREATER));
-    }
-
-    List<BlogWowEntry> l = new ArrayList<BlogWowEntry>();
+    List<BlogWowEntry> l;
     if (externalLogic.isUserAdmin(userId)) {
-       // get all entries for a set of blogs
-       l = dao.findBySearch(BlogWowEntry.class, search);
+       l = dao.findEntries(blogIds, sortProperty, ascending, startDate, 0, limit);
     } else {
        List<String> locations = dao.getLocationsForBlogsIds(blogIds);
        // check current user perms on these locations to form lists of locations related to this users access
@@ -316,7 +275,7 @@ public List<BlogWowEntry> getVisibleEntriesCreatedSince(String[] blogIds, String
        String[] readLocsArray = readLocations.toArray(new String[] {});
        String[] readAnyLocsArray = readAnyLocations.toArray(new String[] {});
 
-       l = dao.getBlogPermEntries(blogIds, userId, readLocsArray, readAnyLocsArray, order.property, order.ascending, startDate, limit);
+       l = dao.getBlogPermEntries(blogIds, userId, readLocsArray, readAnyLocsArray, sortProperty, ascending, startDate, limit);
     }
 
     return l;

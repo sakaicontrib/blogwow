@@ -18,10 +18,10 @@ package org.sakaiproject.blogwow.logic.test;
 import java.util.Date;
 
 import org.sakaiproject.blogwow.constants.BlogConstants;
+import org.sakaiproject.blogwow.dao.BlogWowDao;
 import org.sakaiproject.blogwow.model.BlogWowBlog;
 import org.sakaiproject.blogwow.model.BlogWowComment;
 import org.sakaiproject.blogwow.model.BlogWowEntry;
-import org.sakaiproject.genericdao.api.GenericDao;
 
 /**
  * Contains test data for preloading and test constants
@@ -87,7 +87,7 @@ public class TestDataPreload {
      * Preload a bunch of test data into the database
      * @param dao a generic dao
      */
-    public void preloadTestData(GenericDao dao) {
+    public void preloadTestData(BlogWowDao dao) {
         dao.save(blog1);
         dao.save(blog2);
         dao.save(blog3);

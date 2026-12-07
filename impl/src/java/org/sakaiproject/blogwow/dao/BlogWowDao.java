@@ -19,15 +19,26 @@ import java.util.Date;
 import java.util.List;
 
 import org.sakaiproject.blogwow.model.BlogWowBlog;
+import org.sakaiproject.blogwow.model.BlogWowComment;
 import org.sakaiproject.blogwow.model.BlogWowEntry;
-import org.sakaiproject.genericdao.api.GeneralGenericDao;
 
-/**
- * This is a specialized DAO that allows the developer to extend the functionality of the generic dao package
- * 
- * @author Sakai App Builder -AZ
- */
-public interface BlogWowDao extends GeneralGenericDao {
+public interface BlogWowDao {
+
+    <T> T findById(Class<T> type, String id);
+
+    void save(Object entity);
+
+    void delete(Object entity);
+
+    List<BlogWowBlog> findBlogsByLocationAndOwner(String locationId, String ownerId);
+
+    List<BlogWowBlog> findBlogs(String locationId, String sortProperty, boolean ascending, int start, int limit);
+
+    List<BlogWowComment> findComments(String entryId, String sortProperty, boolean ascending, int start, int limit);
+
+    List<BlogWowEntry> findEntries(String[] blogIds, String sortProperty, boolean ascending, Date createdSince, int start, int limit);
+
+    int countEntries(String blogId);
 
     /**
      * Get a list of unique locations from an array of blogIds

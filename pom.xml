@@ -5,13 +5,13 @@
     <parent>
         <groupId>org.sakaiproject</groupId>
         <artifactId>master</artifactId>
-        <version>26-SNAPSHOT</version>
+        <version>27-SNAPSHOT</version>
     </parent>
 
     <name>Blog Wow!</name>
     <groupId>org.sakaiproject.blogwow</groupId>
     <artifactId>sakai-blogwow-base</artifactId>
-    <version>26-SNAPSHOT</version>
+    <version>27-SNAPSHOT</version>
     <packaging>pom</packaging>
 
   <properties>
@@ -83,9 +83,9 @@
           </activation>
           <repositories>
             <repository>
-              <id>sonatype-nexus-snapshots</id>
-              <name>Sonatype Nexus Snapshots</name>
-              <url>https://oss.sonatype.org/content/repositories/snapshots</url>
+              <id>central-snapshots</id>
+              <name>Sonatype Central Publishing Snapshots</name>
+              <url>https://central.sonatype.com/repository/maven-snapshots</url>
               <releases>
                 <enabled>false</enabled>
               </releases>

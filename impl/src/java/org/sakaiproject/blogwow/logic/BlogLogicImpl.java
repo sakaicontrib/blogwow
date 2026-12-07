@@ -20,9 +20,6 @@ import java.util.List;
 
 import org.sakaiproject.blogwow.dao.BlogWowDao;
 import org.sakaiproject.blogwow.model.BlogWowBlog;
-import org.sakaiproject.genericdao.api.search.Order;
-import org.sakaiproject.genericdao.api.search.Restriction;
-import org.sakaiproject.genericdao.api.search.Search;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -58,12 +55,7 @@ public class BlogLogicImpl implements BlogLogic {
      * @see org.sakaiproject.blogwow.logic.BlogLogic#getBlogByLocationAndUser(java.lang.String, java.lang.String)
      */
     public BlogWowBlog makeBlogByLocationAndUser(String locationId, String userId) {
-        List<BlogWowBlog> l = dao.findBySearch(BlogWowBlog.class, new Search(
-                new Restriction[] {
-                        new Restriction("location", locationId),
-                        new Restriction("ownerId", userId)
-                }
-        ) );
+        List<BlogWowBlog> l = dao.findBlogsByLocationAndOwner(locationId, userId);
 
         BlogWowBlog blog = null;
         if (l.size() <= 0) {
@@ -99,20 +91,11 @@ public class BlogLogicImpl implements BlogLogic {
      * @see org.sakaiproject.blogwow.logic.BlogLogic#getAllVisibleBlogs(java.lang.String, java.lang.String, boolean, int, int)
      */
     public List<BlogWowBlog> getAllVisibleBlogs(String locationId, String sortProperty, boolean ascending, int start, int limit) {
-        Order order = new Order(sortProperty, ascending);
         if (sortProperty == null) {
-            order = new Order("title", true);
+            sortProperty = "title";
+            ascending = true;
         }
-
-        Search search = new Search();
-        search.addOrder(order);
-        search.setStart(start);
-        search.setLimit(limit);
-        if (locationId != null) {
-            search.addRestriction( new Restriction("location", locationId) );
-        }
-        List<BlogWowBlog> l = dao.findBySearch(BlogWowBlog.class, search);
-        return l;
+        return dao.findBlogs(locationId, sortProperty, ascending, start, limit);
     }
 
     /*
@@ -121,7 +104,7 @@ public class BlogLogicImpl implements BlogLogic {
      * @see org.sakaiproject.blogwow.logic.BlogLogic#getBlogById(java.lang.Long)
      */
     public BlogWowBlog getBlogById(String blogId) {
-        return (BlogWowBlog) dao.findById(BlogWowBlog.class, blogId);
+        return dao.findById(BlogWowBlog.class, blogId);
     }
 
     /*

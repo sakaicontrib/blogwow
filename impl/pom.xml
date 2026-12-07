@@ -12,7 +12,7 @@
     <parent>
         <groupId>org.sakaiproject.blogwow</groupId>
         <artifactId>sakai-blogwow-base</artifactId>
-        <version>26-SNAPSHOT</version>
+        <version>27-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -22,13 +22,6 @@
             <groupId>org.sakaiproject.blogwow</groupId>
             <artifactId>sakai-blogwow-api</artifactId>
             <version>${project.version}</version>
-        </dependency>
-
-        <!-- generic-dao -->
-        <dependency>
-            <groupId>org.sakaiproject.genericdao</groupId>
-            <artifactId>generic-dao</artifactId>
-            
         </dependency>
 
         <dependency>
@@ -85,25 +78,17 @@
             <scope>test</scope>
         </dependency>
 
-         <dependency>
-            <groupId>org.hibernate</groupId>
+        <dependency>
+            <groupId>org.hibernate.orm</groupId>
             <artifactId>hibernate-core</artifactId>
         </dependency>
+
         <!-- needed by hibernate unit tests -->
-      
         <dependency>
             <groupId>org.hsqldb</groupId>
             <artifactId>hsqldb</artifactId>
             <scope>test</scope>
         </dependency>
-
-      <dependency>
-          <groupId>net.sf.ehcache</groupId>
-          <artifactId>ehcache-core</artifactId>
-          <scope>test</scope>
-      </dependency>
-
-
     </dependencies>
 
     <build>

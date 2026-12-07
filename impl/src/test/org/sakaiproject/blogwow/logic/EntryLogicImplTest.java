@@ -18,6 +18,7 @@ package org.sakaiproject.blogwow.logic;
 import java.util.Date;
 import java.util.List;
 
+import org.hibernate.SessionFactory;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -467,9 +468,14 @@ public class EntryLogicImplTest extends AbstractTransactionalJUnit4SpringContext
         // revert current user
         logicStub.setDefaults();
 
+        var session = applicationContext.getBean(SessionFactory.class).getCurrentSession();
+        session.flush();
         logicImpl.removeEntry(tdp.entry1_b1.getId(), TestDataPreload.LOCATION1_ID);
+        session.flush();
         entry = logicImpl.getEntryById(tdp.entry1_b1.getId(), TestDataPreload.LOCATION1_ID);
         Assert.assertNull(entry);
+        Assert.assertEquals(Integer.valueOf(0), jdbcTemplate.queryForObject(
+                "select count(*) from blogwow_COMMENT where entry_id = ?", Integer.class, tdp.entry1_b1.getId()));
 
         // try to remove stuff you cannot remove
         try {

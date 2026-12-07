@@ -15,331 +15,199 @@
  */
 package org.sakaiproject.blogwow.dao;
 
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.hibernate.query.Query;
 import org.hibernate.Session;
+import org.hibernate.SessionFactory;
+import org.hibernate.query.SelectionQuery;
 import org.sakaiproject.blogwow.constants.BlogConstants;
+import org.sakaiproject.blogwow.model.BlogWowBlog;
+import org.sakaiproject.blogwow.model.BlogWowComment;
 import org.sakaiproject.blogwow.model.BlogWowEntry;
-import org.sakaiproject.genericdao.hibernate.HibernateGeneralGenericDao;
-import org.sakaiproject.util.StringUtil;
 
-import lombok.extern.slf4j.Slf4j;
+import lombok.Setter;
 
-/**
- * Implementations of any specialized DAO methods from the specialized DAO that allows the developer to extend the functionality of the
- * generic dao package
- * 
- * @author Sakai App Builder -AZ
- */
-@Slf4j
-public class BlogWowDaoImpl extends HibernateGeneralGenericDao implements BlogWowDao {
+public class BlogWowDaoImpl implements BlogWowDao {
 
-  
+    @Setter
+    private SessionFactory sessionFactory;
 
-   public void init() {
-      log.debug("init");
-   }
+    @Override
+    public <T> T findById(Class<T> type, String id) {
+        return id == null ? null : session().find(type, id);
+    }
 
-   /*
-    * (non-Javadoc)
-    * 
-    * @see org.sakaiproject.blogwow.dao.BlogWowDao#getLocationsForBlogsIds(java.lang.Long[])
-    */
-   @SuppressWarnings("unchecked")
-   public List<String> getLocationsForBlogsIds(String[] blogIds) {
-      String hql = "select distinct blog.location from BlogWowBlog as blog where blog.id in " + arrayToInString(blogIds)
-      + " order by blog.location";
-      return  (List<String>)getHibernateTemplate().find(hql);
+    @Override
+    public void save(Object entity) {
+        if (sessionFactory.getPersistenceUnitUtil().getIdentifier(entity) == null) {
+            session().persist(entity);
+        } else {
+            session().merge(entity);
+        }
+    }
 
-      // alternate method using detached criteria
-      // if (blogIds.length == 0) { return new ArrayList(); }
-      // DetachedCriteria dc = DetachedCriteria.forClass(BlogWowBlog.class)
-      // .add(Property.forName("id").in(blogIds))
-      // .setProjection(Projections.distinct(Projections.property("location")))
-      // .addOrder( Order.asc("location") );
-      // return getHibernateTemplate().findByCriteria(dc);
-   }
+    @Override
+    public void delete(Object entity) {
+        session().remove(entity);
+    }
 
-   /*
-    * (non-Javadoc)
-    * 
-    * @see org.sakaiproject.blogwow.dao.BlogWowDao#getBlogPermEntries(java.lang.Long[], java.lang.String, java.lang.String[],
-    *      java.lang.String[], java.lang.String, boolean, int, int)
-    */
-   public List<BlogWowEntry> getBlogPermEntries(String[] blogIds, String userId, 
-         String[] readLocations, String[] readAnyLocations, String sortProperty,
-         boolean ascending, int start, int limit) {
+    @Override
+    public List<BlogWowBlog> findBlogsByLocationAndOwner(String locationId, String ownerId) {
+        return session().createSelectionQuery(
+                "from BlogWowBlog b where b.location = :location and b.ownerId = :owner", BlogWowBlog.class)
+                .setParameter("location", locationId)
+                .setParameter("owner", ownerId)
+                .getResultList();
+    }
 
-      // * rules to determine which entries to get
-      // * 1) entry.blog.id is in blogIds AND
-      // * 2) (entry.privacy is public OR
-      // * 3) entry.blog.owner is userId OR
-      // * 4) entry.owner is userId OR
-      // * 5) (entry.privacy is group AND entry.blog.location is in readLocations))
-      // * 6) (entry.privacy is leader AND entry.blog.location is in readAnyLocations))
+    @Override
+    public List<BlogWowBlog> findBlogs(String locationId, String sortProperty, boolean ascending, int start, int limit) {
+        String hql = "from BlogWowBlog b";
+        if (locationId != null) {
+            hql += " where b.location = :location";
+        }
+        SelectionQuery<BlogWowBlog> query = orderedQuery(hql, BlogWowBlog.class, "b", sortProperty, ascending);
+        if (locationId != null) {
+            query.setParameter("location", locationId);
+        }
+        return page(query, start, limit);
+    }
 
-      if (sortProperty == null) {
-         sortProperty = "dateCreated";
-         ascending = false;
-      }
+    @Override
+    public List<BlogWowComment> findComments(String entryId, String sortProperty, boolean ascending, int start, int limit) {
+        SelectionQuery<BlogWowComment> query = orderedQuery(
+                "from BlogWowComment c where c.entry.id = :entryId", BlogWowComment.class, "c", sortProperty, ascending);
+        query.setParameter("entryId", entryId);
+        return page(query, start, limit);
+    }
 
-      // String hql = "from BlogWowEntry entry where entry.blog.id in " +
-      // arrayToInString(blogIds) +
-      // " and (entry.privacySetting = '"+BlogConstants.PRIVACY_PUBLIC+"'";
-      // if (userId != null) {
-      // hql += " or entry.blog.ownerId = '"+userId+"' or entry.ownerId =
-      // '"+userId+"'";
-      // }
-      // if (readLocations != null && readLocations.length > 0) {
-      // hql += " or (entry.privacySetting = '"+BlogConstants.PRIVACY_GROUP+"' and
-      // " +
-      // "entry.blog.location in " + arrayToInString(readLocations) + ")";
-      // }
-      // if (readAnyLocations != null && readAnyLocations.length > 0) {
-      // hql += " or (entry.privacySetting =
-      // '"+BlogConstants.PRIVACY_GROUP_LEADER+"' and " +
-      // "entry.blog.location in " + arrayToInString(readAnyLocations) + ")";
-      // }
-      // hql += ")";
-      // if (sortProperty != null && ! sortProperty.equals("")) {
-      // if (ascending) {
-      // hql += " order by " + sortProperty + " asc";
-      // } else {
-      // hql += " order by " + sortProperty + " desc";
-      // }
-      // }
-      // Query query = getSession().createQuery(hql);
-      // query.setFirstResult(start);
-      // if (limit > 0) { query.setMaxResults(limit); }
-      // return query.list();
+    @Override
+    public List<BlogWowEntry> findEntries(String[] blogIds, String sortProperty, boolean ascending, Date createdSince, int start, int limit) {
+        Map<String, Object> parameters = new HashMap<>();
+        String hql = "from BlogWowEntry e where 1 = 1";
+        if (hasValues(blogIds)) {
+            hql += " and e.blog.id in (:blogIds)";
+            parameters.put("blogIds", Arrays.asList(blogIds));
+        }
+        if (createdSince != null) {
+            hql += " and e.dateCreated >= :createdSince";
+            parameters.put("createdSince", createdSince);
+        }
+        SelectionQuery<BlogWowEntry> query = orderedQuery(hql, BlogWowEntry.class, "e", sortProperty, ascending);
+        query.setProperties(parameters);
+        return page(query, start, limit);
+    }
 
-      // Hibernate in list queries generate invalid SQL for empty lists,
-      // Guard this case explicitly.
-      if (blogIds == null || blogIds.length == 0) {
-         return new ArrayList<BlogWowEntry>();
-      }
+    @Override
+    public int countEntries(String blogId) {
+        return Math.toIntExact(session().createSelectionQuery(
+                "select count(e) from BlogWowEntry e where e.blog.id = :blogId", Long.class)
+                .setParameter("blogId", blogId)
+                .getSingleResult());
+    }
 
-      Map<String, Object> params = new HashMap<String, Object>();
-      // hibernate 3 syntax
-//    String hql = "select entry from BlogWowEntry as entry join entry.blog as eblog with eblog.id in (:blogIds) " + 
-//    " where (entry.privacySetting = :privacyPublic";
-      String hql = "select entry from BlogWowEntry as entry join entry.blog as eblog where eblog.id in (:blogIds) " + 
-      " and (entry.privacySetting = :privacyPublic";
-      params.put("privacyPublic", BlogConstants.PRIVACY_PUBLIC);
-      params.put("blogIds", blogIds);
-      if (userId != null) {
-         hql += " or entry.blog.ownerId = :userId or entry.ownerId = :userId";
-         params.put("userId", userId);
-      }
-      if (readLocations != null && readLocations.length > 0) {
-         hql += " or (entry.privacySetting = :privacyGroup and " + "entry.blog.location in (:readLocations))";
-         params.put("privacyGroup", BlogConstants.PRIVACY_GROUP);
-         params.put("readLocations", readLocations);
-      }
-      if (readAnyLocations != null && readAnyLocations.length > 0) {
-         hql += " or (entry.privacySetting = :privacyGroupLeader and " + "entry.blog.location in (:readAnyLocations))";
-         params.put("privacyGroupLeader", BlogConstants.PRIVACY_GROUP_LEADER);
-         params.put("readAnyLocations", readAnyLocations);
-      }
-      hql += ")";
-      if (sortProperty != null && !sortProperty.equals("")) {
-         if (ascending) {
-            hql += " order by entry." + sortProperty + " asc";
-         } else {
-            hql += " order by entry." + sortProperty + " desc";
-         }
-      }
-      Session session = getSessionFactory().getCurrentSession();
-      Query<BlogWowEntry> query = session.createQuery(hql);
-      query.setFirstResult(start);
-      if (limit > 0) {
-         query.setMaxResults(limit);
-      }
-      setParameters(query, params);
+    @Override
+    public List<String> getLocationsForBlogsIds(String[] blogIds) {
+        if (!hasValues(blogIds)) {
+            return List.of();
+        }
+        return session().createSelectionQuery(
+                "select distinct b.location from BlogWowBlog b where b.id in (:blogIds) order by b.location", String.class)
+                .setParameterList("blogIds", blogIds)
+                .getResultList();
+    }
 
-      @SuppressWarnings("unchecked")
-      List<BlogWowEntry> result = query.list();
-      return result;
+    @Override
+    public List<BlogWowEntry> getBlogPermEntries(String[] blogIds, String userId, String[] readLocations,
+            String[] readAnyLocations, String sortProperty, boolean ascending, int start, int limit) {
+        return findVisibleEntries(blogIds, userId, readLocations, readAnyLocations, sortProperty, ascending, null, start, limit);
+    }
 
-      // DetachedCriteria entry = DetachedCriteria.forClass(BlogWowEntry.class).
-      // createAlias("blog", "ownerblog");
-      //        
-      // // Start building up the main "OR" branch with the only non-optional
-      // // criterion, the privacy setting.
-      // Junction disjunction = Expression.disjunction().add(
-      // Property.forName("privacySetting").eq(BlogConstants.PRIVACY_PUBLIC));
-      //
-      // if (userId != null) {
-      // disjunction.add(Restrictions.eq("ownerblog.ownerId", userId))
-      // .add(Restrictions.eq("ownerId", userId));
-      // }
-      //
-      // if (readLocations != null && readLocations.length > 0) {
-      // disjunction.add(
-      // Expression.and(
-      // Restrictions.eq("privacySetting", BlogConstants.PRIVACY_GROUP),
-      // Restrictions.in("ownerblog.location", readLocations)));
-      // }
-      //        
-      // if (readAnyLocations != null && readAnyLocations.length > 0) {
-      // disjunction.add(
-      // Expression.and(
-      // Restrictions.eq("privacySetting", BlogConstants.PRIVACY_GROUP_LEADER),
-      // Restrictions.in("ownerblog.location", readAnyLocations)));
-      // }
-      //
-      // // Collect together all the terms onto the root criterion.
-      //        
-      // DetachedCriteria dc = entry.add(
-      // Expression.and(Restrictions.in("ownerblog.id", blogIds), disjunction));
-      //
-      // if (sortProperty != null && !sortProperty.equals("")) {
-      // if (ascending) {
-      // dc.addOrder( Order.asc(sortProperty) );
-      // } else {
-      // dc.addOrder( Order.desc(sortProperty) );
-      // }
-      // }
-      //
-      // return getHibernateTemplate().findByCriteria(dc, start, limit);
-   }
+    @Override
+    public List<BlogWowEntry> getBlogPermEntries(String[] blogIds, String userId, String[] readLocations,
+            String[] readAnyLocations, String sortProperty, boolean ascending, Date start, int limit) {
+        return findVisibleEntries(blogIds, userId, readLocations, readAnyLocations, sortProperty, ascending, start, 0, limit);
+    }
 
-   public Integer getBlogPermCount(String[] blogIds, String userId,
-         String[] readLocations, String[] readAnyLocations) {
+    @Override
+    public Integer getBlogPermCount(String[] blogIds, String userId, String[] readLocations, String[] readAnyLocations) {
+        if (!hasValues(blogIds)) {
+            return 0;
+        }
+        Map<String, Object> parameters = new HashMap<>();
+        String hql = "select count(e)" + visibleEntries(blogIds, userId, readLocations, readAnyLocations, parameters);
+        return Math.toIntExact(session().createSelectionQuery(hql, Long.class).setProperties(parameters).getSingleResult());
+    }
 
-      int count = 0;
+    private List<BlogWowEntry> findVisibleEntries(String[] blogIds, String userId, String[] readLocations, String[] readAnyLocations,
+            String sortProperty, boolean ascending, Date createdSince, int start, int limit) {
+        if (!hasValues(blogIds)) {
+            return List.of();
+        }
+        Map<String, Object> parameters = new HashMap<>();
+        String hql = "select e" + visibleEntries(blogIds, userId, readLocations, readAnyLocations, parameters);
+        if (createdSince != null) {
+            hql += " and e.dateCreated >= :createdSince";
+            parameters.put("createdSince", createdSince);
+        }
+        if (sortProperty == null) {
+            sortProperty = "dateCreated";
+            ascending = false;
+        }
+        SelectionQuery<BlogWowEntry> query = orderedQuery(hql, BlogWowEntry.class, "e", sortProperty, ascending);
+        query.setProperties(parameters);
+        return page(query, start, limit);
+    }
 
-      if (blogIds != null && blogIds.length > 0)
-      {
-         StringBuilder hql = new StringBuilder("from BlogWowEntry as entry join entry.blog as eblog where eblog.id in ('");
-         hql.append(StringUtil.unsplit(blogIds, "','"));
-         hql.append("') and (entry.privacySetting = '");
-         hql.append(BlogConstants.PRIVACY_PUBLIC);
-         hql.append("'");
+    private static String visibleEntries(String[] blogIds, String userId, String[] readLocations, String[] readAnyLocations,
+            Map<String, Object> parameters) {
+        String hql = " from BlogWowEntry e join e.blog b where b.id in (:blogIds) and (e.privacySetting = :privacyPublic";
+        parameters.put("blogIds", Arrays.asList(blogIds));
+        parameters.put("privacyPublic", BlogConstants.PRIVACY_PUBLIC);
+        if (userId != null) {
+            hql += " or b.ownerId = :userId or e.ownerId = :userId";
+            parameters.put("userId", userId);
+        }
+        if (hasValues(readLocations)) {
+            hql += " or (e.privacySetting = :privacyGroup and b.location in (:readLocations))";
+            parameters.put("privacyGroup", BlogConstants.PRIVACY_GROUP);
+            parameters.put("readLocations", Arrays.asList(readLocations));
+        }
+        if (hasValues(readAnyLocations)) {
+            hql += " or (e.privacySetting = :privacyGroupLeader and b.location in (:readAnyLocations))";
+            parameters.put("privacyGroupLeader", BlogConstants.PRIVACY_GROUP_LEADER);
+            parameters.put("readAnyLocations", Arrays.asList(readAnyLocations));
+        }
+        return hql + ")";
+    }
 
-         if (userId != null) {
-            hql.append(" or entry.blog.ownerId = '");
-            hql.append(userId);
-            hql.append("' or entry.ownerId = '");
-            hql.append(userId);
-            hql.append("'");
-         }
-         if (readLocations != null && readLocations.length > 0) {
-            hql.append(" or (entry.privacySetting = '");
-            hql.append(BlogConstants.PRIVACY_GROUP);
-            hql.append("' and entry.blog.location in ('");
-            hql.append(StringUtil.unsplit(readLocations,"','"));
-            hql.append("'))");
-         }
-         if (readAnyLocations != null && readAnyLocations.length > 0) {
-            hql.append(" or (entry.privacySetting = '");
-            hql.append(BlogConstants.PRIVACY_GROUP_LEADER);
-            hql.append("' and entry.blog.location in ('");
-            hql.append(StringUtil.unsplit(readAnyLocations,"','"));
-            hql.append("'))");
-         }
-         hql.append(")");
+    private <T> SelectionQuery<T> orderedQuery(String hql, Class<T> type, String alias, String sortProperty, boolean ascending) {
+        if (sortProperty != null && !sortProperty.isEmpty()) {
+            String attribute = sessionFactory.getMetamodel().entity(type).getAttribute(sortProperty).getName();
+            hql += " order by " + alias + "." + attribute + (ascending ? " asc" : " desc");
+        }
+        return session().createSelectionQuery(hql, type);
+    }
 
-         count = count(hql.toString());
-      }
+    private static <T> List<T> page(SelectionQuery<T> query, int start, int limit) {
+        if (start > 0) {
+            query.setFirstResult(start);
+        }
+        if (limit > 0) {
+            query.setMaxResults(limit);
+        }
+        return query.getResultList();
+    }
 
-      return count;
+    private static boolean hasValues(String[] values) {
+        return values != null && values.length > 0;
+    }
 
-   }
-
-   /**
-    * Turn an array into a string like "('item1','item2','item3')"
-    * 
-    * @param array
-    * @return
-    */
-   private String arrayToInString(Object[] array) {
-      StringBuffer arrayString = new StringBuffer("('");
-      for (int i = 0; i < array.length; i++) {
-         if (i > 0)
-            arrayString.append("','" + array[i]);
-         else
-            arrayString.append(array[i]);
-      }
-      arrayString.append("')");
-      return arrayString.toString();
-   }
-
-   /*
-    * (non-Javadoc)
-    *
-    * @see org.sakaiproject.blogwow.dao.BlogWowDao#getBlogPermEntries(java.lang.Long[], java.lang.String, java.lang.String[],
-    *      java.lang.String[], java.lang.String, boolean, Date, int)
-    */
-   public List<BlogWowEntry> getBlogPermEntries(String[] blogIds, String userId, 
-         String[] readLocations, String[] readAnyLocations, String sortProperty,
-         boolean ascending, Date start, int limit) {
-
-      // * rules to determine which entries to get
-      // * 1) entry.blog.id is in blogIds AND
-      // * 2) (entry.privacy is public OR
-      // * 3) entry.blog.owner is userId OR
-      // * 4) entry.owner is userId OR
-      // * 5) (entry.privacy is group AND entry.blog.location is in readLocations))
-      // * 6) (entry.privacy is leader AND entry.blog.location is in readAnyLocations))
-
-      if (sortProperty == null) {
-         sortProperty = "dateCreated";
-         ascending = false;
-      }
-
-      if (blogIds == null || blogIds.length == 0) {
-         return new ArrayList<BlogWowEntry>();
-      }
-
-      Map<String, Object> params = new HashMap<String, Object>();
-
-      String hql = "select entry from BlogWowEntry as entry join entry.blog as eblog where eblog.id in (:blogIds) " + 
-      " and (entry.privacySetting = :privacyPublic";
-      params.put("privacyPublic", BlogConstants.PRIVACY_PUBLIC);
-      params.put("blogIds", blogIds);
-      if (userId != null) {
-         hql += " or entry.blog.ownerId = :userId or entry.ownerId = :userId";
-         params.put("userId", userId);
-      }
-      if (readLocations != null && readLocations.length > 0) {
-         hql += " or (entry.privacySetting = :privacyGroup and " + "entry.blog.location in (:readLocations))";
-         params.put("privacyGroup", BlogConstants.PRIVACY_GROUP);
-         params.put("readLocations", readLocations);
-      }
-      if (readAnyLocations != null && readAnyLocations.length > 0) {
-         hql += " or (entry.privacySetting = :privacyGroupLeader and " + "entry.blog.location in (:readAnyLocations))";
-         params.put("privacyGroupLeader", BlogConstants.PRIVACY_GROUP_LEADER);
-         params.put("readAnyLocations", readAnyLocations);
-      }
-      hql += ")";
-      if (start != null) {
-        hql += " and entry.dateCreated >= (:start)";
-        params.put("start", start);
-      }
-      if (sortProperty != null && !sortProperty.equals("")) {
-         if (ascending) {
-            hql += " order by entry." + sortProperty + " asc";
-         } else {
-            hql += " order by entry." + sortProperty + " desc";
-         }
-      }
-      
-      Session session = getSessionFactory().getCurrentSession();
-      Query<BlogWowEntry> query = session.createQuery(hql);
-
-      if (limit > 0) {
-         query.setMaxResults(limit);
-      }
-      setParameters(query, params);
-
-      @SuppressWarnings("unchecked")
-      List<BlogWowEntry> result = query.list();
-      return result;
-   }
+    private Session session() {
+        return sessionFactory.getCurrentSession();
+    }
 }
